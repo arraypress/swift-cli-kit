@@ -587,7 +587,7 @@ pays nothing.
 ## Watching (0.25)
 
 Every `watch` command shares one loop and one set of options, so an agent learns them once:
-`--every`, `--timeout`, `--once` (cron: exit 0 if something fired, 1 if not), `--keep`,
+`--every`, `--for` (give up after; not `--timeout`, which fetching tools use for one request), `--once` (cron: exit 0 if something fired, 1 if not), `--keep`,
 `--notify` (a macOS banner), `--state NAME` and `--fresh`.
 
 ```swift

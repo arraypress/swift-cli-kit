@@ -7,7 +7,7 @@
 
 import Foundation
 
-/// `--every` and `--timeout` values: `90`, `30s`, `5m`, `8h`, `2d`.
+/// `--every` and `--for` values: `90`, `30s`, `5m`, `8h`, `2d`.
 public enum WatchDuration {
 
     /// Seconds in `text`, or `nil` when it is not a positive duration.

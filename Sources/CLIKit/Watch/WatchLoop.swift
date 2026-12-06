@@ -7,7 +7,7 @@
 //  The polling half of every `watch` command: one look, then wait, with the
 //  shared rules — first look is the baseline, memory is saved after every
 //  look, one failed look later on never ends a long watch, --once and
-//  --timeout end it, and "nothing fired" is exit 1.
+//  --for end it, and "nothing fired" is exit 1.
 //
 
 import Foundation
@@ -96,7 +96,7 @@ public enum WatchLoop {
 
         if fired == 0 {
             throw CLIError.notFound(
-                options.once ? nothingMessage : nothingMessage.replacingOccurrences(of: ".", with: "") + " before --timeout.",
+                options.once ? nothingMessage : nothingMessage.replacingOccurrences(of: ".", with: "") + " before --for ran out.",
                 service: service)
         }
     }
