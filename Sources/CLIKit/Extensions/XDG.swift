@@ -40,6 +40,19 @@ public enum XDG {
         )
     }
 
+    /// `$XDG_STATE_HOME`, or `~/.local/state`.
+    ///
+    /// Where a tool keeps what it remembers between runs that is neither
+    /// configuration nor refetchable cache — a watch's record of what it has
+    /// already seen, so the next run reports only what is new.
+    public static var stateHome: URL {
+        directory(
+            ProcessInfo.processInfo.environment["XDG_STATE_HOME"],
+            or: FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent(".local/state", isDirectory: true)
+        )
+    }
+
     /// The directory a base-directory variable names, or the fallback.
     ///
     /// The specification requires these paths to be absolute and says a

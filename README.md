@@ -584,6 +584,34 @@ pays nothing.
   then keeps both ignored while the caller finalises. `Interrupt.onFirst { … }`
   runs a handler on the first Ctrl-C (a second exits 130).
 
+## Watching (0.25)
+
+Every `watch` command shares one loop and one set of options, so an agent learns them once:
+`--every`, `--timeout`, `--once` (cron: exit 0 if something fired, 1 if not), `--keep`,
+`--notify` (a macOS banner), `--state NAME` and `--fresh`.
+
+```swift
+@OptionGroup var watch: WatchOptions
+
+func execute() async throws {
+    try await WatchLoop.run(tool: "feed-fetch", identity: url, options: watch,
+                            defaultEvery: 600, service: Self.serviceID,
+                            nothingMessage: "No new items.") { memory in
+        let items = try await fetch(url)
+        return memory.unseen(items.map(\.id)).map { WatchAlert(payload(for: $0), emitter: common.emitter) }
+    }
+}
+```
+
+**A watch remembers.** Its `WatchMemory` is saved after every look under
+`$XDG_STATE_HOME/arraypress/<tool>/watch/`, keyed to its identity (what is watched and under which
+rules, not the timing flags). Run the same command again — from cron with `--once`, or after a
+restart — and it reports only what is new since last time. The first look ever is the baseline:
+what is already there is not news. The memory offers three patterns: `unseen(_:)` for new items,
+`changed(_:to:)` for a value that changes, and `becameTrue(_:_:)` for a condition that fires when it
+becomes true and re-arms when it stops. After the first look, one failed look never ends a long
+watch: it is reported on stderr and retried (a rate limit waits longer).
+
 ## Cache
 
 ```swift
