@@ -793,6 +793,18 @@ shell — which is how agents run things — ran 5 s steps for a minute and then
 crawled at 60–80 s a step through DarkWake windows. `NO_KEEP_AWAKE=1` turns it
 off; `KeepAwake.during("tool: phase") { … }` holds one around any other work.
 
+### Old names for merged tools (0.27)
+
+When one tool's verbs move into another, the old name can keep working:
+
+```swift
+static func main() async { await CLIRunner.run(ShotCLI.self, aliases: ["rec": ["record"]]) }
+```
+
+Run as `rec` (the formula installs it as a symlink to the binary),
+`rec window safari` parses as `shot record window safari`. Under any other
+name nothing changes.
+
 ### Privacy permissions of its own (0.26)
 
 macOS asks the app that *launched* a tool for Contacts, Calendars, Reminders

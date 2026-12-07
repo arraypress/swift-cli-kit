@@ -39,7 +39,13 @@ public enum CLIRunner {
     ///     static func main() async { await CLIRunner.run(YTFetchCommand.self) }
     /// }
     /// ```
-    public static func run<Root: ParsableCommand>(_ root: Root.Type) async -> Never {
+    ///
+    /// `aliases` keeps an old command working after its verbs moved into
+    /// this one: run under the name on the left, the words on the right go
+    /// in front of what was typed. `["rec": ["record"]]` makes
+    /// `rec window safari` parse as `shot record window safari`. The formula
+    /// installs the old name as a symlink to the binary.
+    public static func run<Root: ParsableCommand>(_ root: Root.Type, aliases: [String: [String]] = [:]) async -> Never {
         // A pipeline that stops reading — `tool … | head -1` — must end the
         // run cleanly, not kill it. Ignoring SIGPIPE turns the broken pipe
         // into an EPIPE that ``Terminal`` treats as a normal early exit 0;
@@ -53,7 +59,7 @@ public enum CLIRunner {
         if Root.self is OwnsPrivacyPermissions.Type { OwnPermissions.becomeResponsible() }
 
         do {
-            var command = try root.parseAsRoot()
+            var command = try root.parseAsRoot(aliasedArguments(aliases))
 
             // The Mac stays out of idle sleep for exactly as long as the
             // command runs — see ``KeepAwake`` for the measured reason. `mcp`
@@ -101,5 +107,15 @@ public enum CLIRunner {
             }
             root.exit(withError: error)
         }
+    }
+
+    /// The arguments to parse: what was typed, with an alias's words in
+    /// front when the binary runs under that alias's name.
+    static func aliasedArguments(_ aliases: [String: [String]],
+                                 arguments: [String] = CommandLine.arguments) -> [String] {
+        let typed = Array(arguments.dropFirst())
+        guard let invoked = arguments.first.map({ ($0 as NSString).lastPathComponent }),
+              let prefix = aliases[invoked] else { return typed }
+        return prefix + typed
     }
 }
