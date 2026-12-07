@@ -793,6 +793,26 @@ shell — which is how agents run things — ran 5 s steps for a minute and then
 crawled at 60–80 s a step through DarkWake windows. `NO_KEEP_AWAKE=1` turns it
 off; `KeepAwake.during("tool: phase") { … }` holds one around any other work.
 
+### Privacy permissions of its own (0.26)
+
+macOS asks the app that *launched* a tool for Contacts, Calendars, Reminders
+or the microphone. Terminal can be allowed; the Claude desktop app cannot (it
+declares no such use, so it is refused without a prompt). A root command that
+conforms to `OwnsPrivacyPermissions` re-launches itself at start as its own
+responsible process, so macOS asks in the tool's name and lists it in System
+Settings beside Terminal:
+
+```swift
+struct ContactsCLI: AsyncParsableCommand, OwnsPrivacyPermissions { … }
+```
+
+It only takes effect in a Developer ID build, which needs `Scripts/signing.env`
+with an `ENTITLEMENTS` plist holding the hardened-runtime key for each
+permission (without it the request is refused silently). The grant then follows
+the team and identifier, so upgrades keep it; development builds keep borrowing
+Terminal's. Not for a tool that also needs Full Disk Access — that cannot be
+asked for, and owning its permissions would stop it inheriting the host's.
+
 ### Running other programs
 
 `ChildProcess` (0.17) runs osascript, git, uv or anything else with both output
@@ -849,6 +869,11 @@ What is the tool's own sits beside them, sourced by the shared script:
 provided — `expect 2 send` asserts an exit code) and `Scripts/stage.sh` for
 anything extra the archive must carry. The binary's name is the package's one
 executable product.
+
+`Scripts/signing.env` signs with the team's Developer ID instead of ad-hoc:
+`SIGN_IDENTITY="Developer ID Application"`, `BUNDLE_ID` (the identifier the
+embedded `__info_plist` declares) and optionally `ENTITLEMENTS`, a plist path.
+CI has no certificate, so such a tool's release keeps the local build.
 
 ## Requirements
 

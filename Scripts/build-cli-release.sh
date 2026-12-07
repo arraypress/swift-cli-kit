@@ -110,13 +110,34 @@ codesign --verify --strict "$STAGE/$TOOL"
 # Scripts/signing.env: SIGN_IDENTITY (e.g. "Developer ID Application") and
 # BUNDLE_ID, the CFBundleIdentifier its Package.swift embeds as __info_plist.
 # Everything else stays ad-hoc: no developer account needed to release it.
+#
+# ENTITLEMENTS (optional) names a plist, relative to the tool's root, signed
+# into the binary. A tool that holds its own privacy permissions
+# (CLIKit's OwnsPrivacyPermissions) needs the hardened-runtime key for each
+# one it asks for — com.apple.security.personal-information.addressbook,
+# .calendars, com.apple.security.device.audio-input — or macOS refuses the
+# request without showing a prompt.
 if [ -f "$ROOT/Scripts/signing.env" ]; then
     # shellcheck source=/dev/null
     source "$ROOT/Scripts/signing.env"
     : "${SIGN_IDENTITY:?Scripts/signing.env must set SIGN_IDENTITY}" "${BUNDLE_ID:?Scripts/signing.env must set BUNDLE_ID}"
     echo "==> Signing with $SIGN_IDENTITY ($BUNDLE_ID)"
-    codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$STAGE/$TOOL"
+    ENTITLEMENT_ARGS=()
+    if [ -n "${ENTITLEMENTS:-}" ]; then
+        [ -f "$ROOT/$ENTITLEMENTS" ] || { echo "✗ Scripts/signing.env names $ENTITLEMENTS, which is not there" >&2; exit 1; }
+        plutil -lint -s "$ROOT/$ENTITLEMENTS" || { echo "✗ $ENTITLEMENTS is not a valid plist" >&2; exit 1; }
+        ENTITLEMENT_ARGS=(--entitlements "$ROOT/$ENTITLEMENTS")
+    fi
+    codesign --force --options runtime --timestamp ${ENTITLEMENT_ARGS[@]+"${ENTITLEMENT_ARGS[@]}"} --sign "$SIGN_IDENTITY" "$STAGE/$TOOL"
     codesign --verify --strict "$STAGE/$TOOL"
+    # Every key the plist asks for must be in the signature; a dropped one
+    # is a permission refused in silence.
+    if [ -n "${ENTITLEMENTS:-}" ]; then
+        SIGNED_ENTITLEMENTS="$(codesign -d --entitlements - --xml "$STAGE/$TOOL" 2>/dev/null || true)"
+        for key in $(/usr/bin/python3 -c 'import plistlib,sys; print(" ".join(plistlib.load(open(sys.argv[1],"rb")).keys()))' "$ROOT/$ENTITLEMENTS"); do
+            grep -q "<key>$key</key>" <<<"$SIGNED_ENTITLEMENTS" || { echo "✗ $key is missing from the signature" >&2; exit 1; }
+        done
+    fi
     # The service keys on the identifier inside the signature: a binary built
     # without the embedded Info.plist signs as its file name and is refused.
     SIGNED_ID="$(codesign -dv "$STAGE/$TOOL" 2>&1 | sed -n 's/^Identifier=//p')"

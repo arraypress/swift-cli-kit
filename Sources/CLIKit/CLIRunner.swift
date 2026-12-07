@@ -47,6 +47,11 @@ public enum CLIRunner {
         // outside the family's documented contract.
         signal(SIGPIPE, SIG_IGN)
 
+        // A tool that holds its own privacy permissions runs as a copy that
+        // answers for them; this process only waits for it. See
+        // ``OwnsPrivacyPermissions``.
+        if Root.self is OwnsPrivacyPermissions.Type { OwnPermissions.becomeResponsible() }
+
         do {
             var command = try root.parseAsRoot()
 
