@@ -808,8 +808,9 @@ struct ContactsCLI: AsyncParsableCommand, OwnsPrivacyPermissions { … }
 
 It only takes effect in a Developer ID build, which needs `Scripts/signing.env`
 with an `ENTITLEMENTS` plist holding the hardened-runtime key for each
-permission (without it the request is refused silently). The grant then follows
-the team and identifier, so upgrades keep it; development builds keep borrowing
+permission (without it the request is refused silently), and `APP_NAME` so the
+grant follows the app's identifier rather than the install path — upgrades keep
+it; development builds keep borrowing
 Terminal's. Not for a tool that also needs Full Disk Access — that cannot be
 asked for, and owning its permissions would stop it inheriting the host's.
 
@@ -874,6 +875,11 @@ executable product.
 `SIGN_IDENTITY="Developer ID Application"`, `BUNDLE_ID` (the identifier the
 embedded `__info_plist` declares) and optionally `ENTITLEMENTS`, a plist path.
 CI has no certificate, so such a tool's release keeps the local build.
+`APP_NAME` (0.26.1) ships the binary inside an invisible `<tool>.app` with
+`<tool>` a link into it: macOS records a bare tool's privacy grant by its path,
+which changes with every Homebrew version, but an app's by its identifier. The
+formula installs both (`libexec.install Dir["*.app"]`), and the name is what the
+prompt shows — "ArrayPress Contacts", never just "contacts".
 
 ## Requirements
 

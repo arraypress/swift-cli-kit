@@ -117,10 +117,55 @@ codesign --verify --strict "$STAGE/$TOOL"
 # one it asks for — com.apple.security.personal-information.addressbook,
 # .calendars, com.apple.security.device.audio-input — or macOS refuses the
 # request without showing a prompt.
+#
+# APP_NAME (optional) ships the binary inside a minimal, invisible app bundle,
+# $TOOL.app, with $TOOL left as a relative link to the executable inside. Its
+# reason: macOS records a command-line tool's privacy grant by the file's
+# PATH, and a formula's path changes with every version, so a bare binary is
+# asked again after each upgrade. An app is recorded by its bundle identifier,
+# wherever it lives (measured: a granted bundle moved to another folder still
+# reads contacts; a granted bare binary moved does not). APP_NAME is what the
+# prompt and System Settings show, so say whose tool it is: "ArrayPress
+# Contacts", not "contacts", which reads "Allow contacts to access your
+# contacts?". The bundle's Info.plist is the one embedded in the binary, plus
+# the keys an app needs.
+SIGN_TARGET="$STAGE/$TOOL"
 if [ -f "$ROOT/Scripts/signing.env" ]; then
     # shellcheck source=/dev/null
     source "$ROOT/Scripts/signing.env"
     : "${SIGN_IDENTITY:?Scripts/signing.env must set SIGN_IDENTITY}" "${BUNDLE_ID:?Scripts/signing.env must set BUNDLE_ID}"
+    if [ -n "${APP_NAME:-}" ]; then
+        if ls "$STAGE"/*.bundle >/dev/null 2>&1; then
+            echo "✗ APP_NAME with resource bundles is not supported yet (Bundle.module would not find them inside $TOOL.app)" >&2
+            exit 1
+        fi
+        echo "==> Wrapping in $TOOL.app ($APP_NAME)"
+        APP="$STAGE/$TOOL.app"
+        mkdir -p "$APP/Contents/MacOS"
+        mv "$STAGE/$TOOL" "$APP/Contents/MacOS/$TOOL"
+        segedit "$APP/Contents/MacOS/$TOOL" -extract __TEXT __info_plist "$APP/Contents/Info.plist" 2>/dev/null \
+            || { echo "✗ $TOOL has no embedded __info_plist to build the app's Info.plist from" >&2; exit 1; }
+        # segedit copies the section's zero padding too; it is stripped before parsing.
+        /usr/bin/python3 - "$APP/Contents/Info.plist" "$TOOL" "$APP_NAME" "$VERSION" <<'PLIST'
+import plistlib, sys
+path, tool, name, version = sys.argv[1:]
+raw = open(path, "rb").read().rstrip(b"\0")
+info = plistlib.loads(raw)
+info.update({
+    "CFBundleExecutable": tool,
+    "CFBundleName": name,
+    "CFBundleDisplayName": name,
+    "CFBundlePackageType": "APPL",
+    "CFBundleShortVersionString": version,
+    "CFBundleVersion": version,
+    "LSUIElement": True,
+    "LSMinimumSystemVersion": "14.0",
+})
+plistlib.dump(info, open(path, "wb"))
+PLIST
+        ln -s "$TOOL.app/Contents/MacOS/$TOOL" "$STAGE/$TOOL"
+        SIGN_TARGET="$APP"
+    fi
     echo "==> Signing with $SIGN_IDENTITY ($BUNDLE_ID)"
     ENTITLEMENT_ARGS=()
     if [ -n "${ENTITLEMENTS:-}" ]; then
@@ -128,21 +173,24 @@ if [ -f "$ROOT/Scripts/signing.env" ]; then
         plutil -lint -s "$ROOT/$ENTITLEMENTS" || { echo "✗ $ENTITLEMENTS is not a valid plist" >&2; exit 1; }
         ENTITLEMENT_ARGS=(--entitlements "$ROOT/$ENTITLEMENTS")
     fi
-    codesign --force --options runtime --timestamp ${ENTITLEMENT_ARGS[@]+"${ENTITLEMENT_ARGS[@]}"} --sign "$SIGN_IDENTITY" "$STAGE/$TOOL"
-    codesign --verify --strict "$STAGE/$TOOL"
+    codesign --force --options runtime --timestamp ${ENTITLEMENT_ARGS[@]+"${ENTITLEMENT_ARGS[@]}"} --sign "$SIGN_IDENTITY" "$SIGN_TARGET"
+    codesign --verify --strict "$SIGN_TARGET"
     # Every key the plist asks for must be in the signature; a dropped one
     # is a permission refused in silence.
     if [ -n "${ENTITLEMENTS:-}" ]; then
-        SIGNED_ENTITLEMENTS="$(codesign -d --entitlements - --xml "$STAGE/$TOOL" 2>/dev/null || true)"
+        SIGNED_ENTITLEMENTS="$(codesign -d --entitlements - --xml "$SIGN_TARGET" 2>/dev/null || true)"
         for key in $(/usr/bin/python3 -c 'import plistlib,sys; print(" ".join(plistlib.load(open(sys.argv[1],"rb")).keys()))' "$ROOT/$ENTITLEMENTS"); do
             grep -q "<key>$key</key>" <<<"$SIGNED_ENTITLEMENTS" || { echo "✗ $key is missing from the signature" >&2; exit 1; }
         done
     fi
     # The service keys on the identifier inside the signature: a binary built
     # without the embedded Info.plist signs as its file name and is refused.
-    SIGNED_ID="$(codesign -dv "$STAGE/$TOOL" 2>&1 | sed -n 's/^Identifier=//p')"
+    SIGNED_ID="$(codesign -dv "$SIGN_TARGET" 2>&1 | sed -n 's/^Identifier=//p')"
     [ "$SIGNED_ID" = "$BUNDLE_ID" ] || { echo "✗ signed as '$SIGNED_ID', expected $BUNDLE_ID — is Info.plist embedded?" >&2; exit 1; }
-    codesign -dv "$STAGE/$TOOL" 2>&1 | grep -q '^TeamIdentifier=[A-Z0-9]\{10\}$' || { echo "✗ no team in the signature" >&2; exit 1; }
+    # Read into a variable first: `codesign | grep -q` under pipefail fails
+    # whenever grep stops reading before codesign has finished writing.
+    SIGNED_INFO="$(codesign -dv "$SIGN_TARGET" 2>&1)"
+    grep -q '^TeamIdentifier=[A-Z0-9]\{10\}$' <<<"$SIGNED_INFO" || { echo "✗ no team in the signature" >&2; exit 1; }
 fi
 
 # ── Assertions ───────────────────────────────────────────────────────────────
