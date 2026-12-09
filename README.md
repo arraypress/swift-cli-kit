@@ -652,6 +652,28 @@ missing input is `1` (not found), an unwritable output is `5` — rather than a
 bare Foundation message. `Files.read("-")` reads standard input, the family's
 spelling for "what is piped in".
 
+### A batch never exits 0 over a dropped input: `BatchFailures` (0.28)
+
+A bulk command keeps going past one bad file, but a `warn(… — skipped)` is
+silenced by `--quiet`, so under `--quiet --json` the file used to vanish and the
+run exited 0. `BatchFailures` collects each failure instead:
+
+```swift
+var failures = BatchFailures(total: urls.count, service: "aud")
+for url in urls {
+    do { rows.append(try await clean(url)) }
+    catch { try failures.record(error, input: url.lastPathComponent, quiet: common.quiet) }
+}
+try failures.finish(rows, emitter: common.emitter, verb: "cleaned")
+```
+
+One input alone throws its failure at once. In a batch the rows that were made
+are emitted, then the run throws one error naming every failed input and why —
+on stderr, not silenced by `--quiet`, with the failures' shared code (a mixture
+is `5`) and the hint "the other 2 were cleaned; run the failed file again on its
+own". Nothing done is "Nothing could be cleaned: …". `finish(succeeded:verb:emit:)`
+takes any output, such as an index summary.
+
 ### A folder option given a file name: `OutFolder` (0.23)
 
 `--out clip.mp4` on an option that takes a folder used to make a folder called
