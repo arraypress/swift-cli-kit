@@ -576,7 +576,7 @@ pays nothing.
 - `common.warn("…")` writes `warning: …` to stderr and stays silent under
   `--quiet`, the flag's documented job; `Terminal.warn` is the same for code
   with no options in reach. Never write to `FileHandle.standardError` directly.
-- A verb whose answer is one value (`gen password`, `ua string`) prints it
+- A verb whose answer is one value (`dev gen password`, `dev ua string`) prints it
   bare even when piped, and the document only when a format is asked for by
   name: `if common.namesStructuredFormat { emit } else { print the value }`.
   `common.namedFormat` is the format a flag named, or `nil`.
